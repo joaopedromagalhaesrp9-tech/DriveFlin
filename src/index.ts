@@ -3313,8 +3313,17 @@ const getItemById = async (c: any, itemId: string) => {
     }
     if (tmdbId) {
       tmdbDet = await getTmdbDetails(c.env.TMDB_API_KEY, tmdbId, row.Type);
+      console.log(
+    `[TMDB] Detalhes ${row.Type} ID ${tmdbId}:`,
+    tmdbDet ? "OK" : "NULL"
+  );
     if (tmdbDet) {
     let existingMediaInfo: any = {};
+      console.log(
+    `[TMDB] Sinopse: ${tmdbDet.overview?.length || 0} caracteres | ` +
+    `Gêneros: ${tmdbDet.genres?.length || 0} | ` +
+    `Pessoas: ${tmdbDet.people?.length || 0}`
+  );
 
     try {
       if (row.MediaInfo) {
