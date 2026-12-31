@@ -72,7 +72,7 @@ export class GoogleDrive {
     const folderId = idMatch ? idMatch[0] : String(rawFolderId).replace(/['\\]/g, "");
 
     const token = await this.getAccessToken();
-    const fields = "nextPageToken,files(id,name,mimeType,size,createdTime,driveId,shortcutDetails(targetId,targetMimeType))";
+    const fields = "nextPageToken,files(id,name,mimeType,size,createdTime,driveId,videoMediaMetadata(durationMillis),shortcutDetails(targetId,targetMimeType))";
     const params = new URLSearchParams({
       pageSize: "1000",
       fields,
