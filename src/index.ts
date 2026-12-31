@@ -3317,7 +3317,7 @@ const getItemById = async (c: any, itemId: string) => {
         c.executionCtx?.waitUntil(
           c.env.DB.prepare(`
             UPDATE Items SET 
-              Overview = COALESCE(Overview, ?), 
+              Overview = COALESCE(NULLIF(Overview, "),?), 
               TmdbId = ?, 
               PrimaryImageFileId = COALESCE(PrimaryImageFileId, ?), 
               BackdropImageFileId = COALESCE(BackdropImageFileId, ?) 
