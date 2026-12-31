@@ -98,9 +98,13 @@ function getImageTag(fileId: string | null | undefined): string | undefined {
 async function getRottenTomatoesRating(
   imdbId: string,
   apiKey: string
-): Promise<{ rating: number | null; ok: boolean }> {
+): Promise<{
+  rating: number | null;
+  imdbRating: number | null;
+  ok: boolean;
+}> {
   if (!apiKey || !/^tt\d{7,10}$/i.test(imdbId)) {
-    return { rating: null, ok: false };
+    return { rating: null, imdbRating: null, ok: false };
   }
 
   const url = new URL("https://www.omdbapi.com/");
@@ -126,12 +130,23 @@ async function getRottenTomatoesRating(
     const rt = (data.Ratings || []).find(
       (r: any) => String(r.Source).toLowerCase() === "rotten tomatoes"
     )?.Value;
+    const imdbValue = Number(data.imdbRating);
+
+    const imdbScore =
+      data.imdbRating &&
+      data.imdbRating !== "N/A" &&
+      Number.isFinite(imdbValue) &&
+      imdbValue >= 0 &&
+      imdbValue <= 10
+        ? imdbValue
+        : null;
 
     const match = String(rt || "").match(/^(\d+(?:\.\d+)?)%$/);
     const score = match ? Number(match[1]) : null;
 
     return {
       rating: score !== null && score >= 0 && score <= 100 ? score : null,
+      imdbRating: imdbScore,
       ok: true,
     };
   } catch (error) {
@@ -305,6 +320,7 @@ async function ensureSchema(db: D1Database, env?: any) {
       "ALTER TABLE Backups ADD COLUMN DateCreated TEXT",
       "ALTER TABLE Items ADD COLUMN CriticRating REAL",
       "ALTER TABLE Items ADD COLUMN CriticRatingCheckedAt INTEGER",
+      "ALTER TABLE Items ADD COLUMN ImdbRating REAL",
     ];
     for (const sql of alters) {
       try { await db.prepare(sql).run(); } catch (e) {}
@@ -3448,6 +3464,8 @@ const getItemById = async (c: any, itemId: string) => {
     // Rotten Tomatoes - avaliação da crítica via OMDb
   let criticRating: number | undefined =
     row.CriticRating != null ? Number(row.CriticRating) : undefined;
+  let imdbRating: number | undefined =
+  row.ImdbRating != null ? Number(row.ImdbRating) : undefined;
 
   const lastRatingCheck = Number(row.CriticRatingCheckedAt || 0);
   const ratingRefreshInterval = 30 * 24 * 60 * 60 * 1000;
@@ -3469,16 +3487,17 @@ const getItemById = async (c: any, itemId: string) => {
 
     if (result.ok) {
       criticRating = result.rating ?? undefined;
+      imdbRating = result.imdbRating ?? undefined;
 
       const checkedAt = Date.now();
 
       c.executionCtx?.waitUntil(
         c.env.DB.prepare(`
           UPDATE Items
-          SET CriticRating = ?, CriticRatingCheckedAt = ?
+          SET CriticRating = ?, ImdbRating = ?, CriticRatingCheckedAt = ?
           WHERE Id = ?
         `)
-          .bind(result.rating, checkedAt, row.Id)
+          .bind(result.rating, result.imdbRating, checkedAt, row.Id)
           .run()
       );
     }
@@ -3493,7 +3512,7 @@ const getItemById = async (c: any, itemId: string) => {
   }
   const premiereDate = tmdbDet?.releaseDate ? `${tmdbDet.releaseDate}T00:00:00.0000000Z` : `${productionYear}-01-01T00:00:00.0000000Z`;
   const overview = row.Overview || tmdbDet?.overview || "Sinopse do item gerada pelo servidor.";
-  const communityRating = tmdbDet?.voteAverage || (isVideo || isSeries ? 7.0 : undefined);
+  const communityRating = imdbRating;
   const genres = tmdbDet?.genres || [];
   const genreItems = genres.map((g: string) => ({ Name: g, Id: toValidUuid("genre_" + g) }));
   const people = (tmdbDet?.people || []).map((p: any) => ({
@@ -4380,7 +4399,8 @@ const itemsHandler = async (c: any) => {
     const yearMatch = row.Name.match(/\((\d{4})\)/);
     const productionYear = tmdb.year || (yearMatch ? parseInt(yearMatch[1]) : 2024);
     const premiereDate = tmdb.releaseDate ? `${tmdb.releaseDate}T00:00:00.0000000Z` : `${productionYear}-01-01T00:00:00.0000000Z`;
-    const overview = row.Overview || tmdb.overview || "";
+    const communityRating =
+      row.ImdbRating != null ? Number(row.ImdbRating) : undefined;
     const communityRating = tmdb.rating || (isVideo || isSeries ? 7.0 : undefined);
     const genres = tmdb.genres || [];
     const itemUuid = row.Uuid || toValidUuid(row.Id);
