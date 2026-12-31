@@ -346,6 +346,7 @@ export function classifyRoute(method: string, rawPath: string): Access {
   if (p === "/setup" || p.startsWith("/setup/") || p === "/sync" || p === "/fix-uuid") return "html-admin";
 
   if (/^\/(backup|environment|scheduledtasks|system\/logs|system\/activitylog|library\/refresh|items\/root\/refresh|items\/remotesearch|users\/new)(\/|$)/.test(p)) return "admin";
+  if (m === "POST" && /^\/items\/[^/]+$/.test(p)) return "admin";
   if (!read && /^\/(system\/configuration|branding\/configuration|library\/virtualfolders|devices)(\/|$)/.test(p)) return "admin";
   if (/^\/items\/[^/]+\/remoteimages(\/|$)/.test(p)) return "admin";
   if (!read && /^\/items\/[^/]+\/(images|refresh)(\/|$)/.test(p)) return "admin";
@@ -3513,6 +3514,73 @@ const getItemById = async (c: any, itemId: string) => {
   };
 };
 
+// Metadata Editor - informações necessárias para abrir o editor
+app.get("/Items/:itemId/MetadataEditor", async (c) => {
+  const item = await resolveItem(c.env.DB, c.req.param("itemId"));
+
+  if (!item) {
+    return c.notFound();
+  }
+
+  return c.json({
+    ParentalRatingOptions: [
+      { Name: "Livre", Value: 0 },
+      { Name: "10", Value: 10 },
+      { Name: "12", Value: 12 },
+      { Name: "14", Value: 14 },
+      { Name: "16", Value: 16 },
+      { Name: "18", Value: 18 },
+    ],
+    Countries: [
+      {
+        Name: "Brazil",
+        DisplayName: "Brasil",
+        TwoLetterISORegionName: "BR",
+        ThreeLetterISORegionName: "BRA",
+      },
+    ],
+    Cultures: [
+      {
+        Name: "pt-BR",
+        DisplayName: "Português (Brasil)",
+        TwoLetterISOLanguageName: "pt",
+        ThreeLetterISOLanguageName: "por",
+      },
+      {
+        Name: "en-US",
+        DisplayName: "English (United States)",
+        TwoLetterISOLanguageName: "en",
+        ThreeLetterISOLanguageName: "eng",
+      },
+    ],
+    ExternalIdInfos: [],
+    ContentTypeOptions: [],
+  });
+});
+
+// Metadata Editor - salvar alterações
+app.post("/Items/:itemId", async (c) => {
+  const item = await resolveItem(c.env.DB, c.req.param("itemId"));
+
+  if (!item) {
+    return c.notFound();
+  }
+
+  const body: any = await c.req.json().catch(() => ({}));
+
+  // Atualiza somente os campos enviados.
+  // Não altera o nome físico do arquivo no Google Drive.
+  if (body.Overview !== undefined) {
+    await c.env.DB.prepare(
+      "UPDATE Items SET Overview = ? WHERE Id = ?"
+    ).bind(
+      String(body.Overview ?? ""),
+      item.Id
+    ).run();
+  }
+
+  return c.body(null, 204);
+});
 app.get("/users/:userId/items/:itemId", async (c) => {
   const item = await getItemById(c, c.req.param("itemId"));
   if (item) return c.json(item);
