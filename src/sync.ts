@@ -81,11 +81,37 @@ async function syncMovieFolder(env: any, gdrive: any, rc: any, libraryId: string
         const fileId = item.shortcutDetails?.targetId || item.id;
         const rowId = `movie_${fileId}`;
         seenIds.push(rowId);
-        pending.push(env.DB.prepare(`
-          INSERT INTO Items (Id, ParentId, LibraryId, Type, Name, FileId, EncryptedName, Size, Uuid)
-          VALUES (?, ?, ?, 'Movie', ?, ?, ?, ?, ?)
-          ON CONFLICT(Id) DO UPDATE SET Name = CASE WHEN Items.TmdbId IS NULL THEN excluded.Name ELSE Items.Name END, Size = excluded.Size, FileId = excluded.FileId, EncryptedName = excluded.EncryptedName, Uuid = excluded.Uuid
-        `).bind(rowId, libraryId, libraryId, name, fileId, item.name, item.size || 0, toValidUuid(rowId)));
+        const durationMillis = Number(item.videoMediaMetadata?.durationMillis || 0);
+
+const durationTicks = durationMillis > 0
+  ? Math.round(durationMillis * 10000)
+  : null;
+
+pending.push(env.DB.prepare(`
+  INSERT INTO Items (
+    Id, ParentId, LibraryId, Type, Name,
+    FileId, EncryptedName, Size, Uuid, DurationTicks
+  )
+  VALUES (?, ?, ?, 'Movie', ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(Id) DO UPDATE SET
+    Name = CASE WHEN Items.TmdbId IS NULL
+      THEN excluded.Name ELSE Items.Name END,
+    Size = excluded.Size,
+    FileId = excluded.FileId,
+    EncryptedName = excluded.EncryptedName,
+    Uuid = excluded.Uuid,
+    DurationTicks = COALESCE(excluded.DurationTicks, Items.DurationTicks)
+`).bind(
+  rowId,
+  libraryId,
+  libraryId,
+  name,
+  fileId,
+  item.name,
+  item.size || 0,
+  toValidUuid(rowId),
+  durationTicks
+));
         if (pending.length >= 50) {
           await env.DB.batch(pending.splice(0, pending.length));
         }
