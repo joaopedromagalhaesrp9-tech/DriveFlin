@@ -33,6 +33,7 @@ type Bindings = {
   GDRIVE_REFRESH_TOKEN: string;
   GDRIVE_TEAM_DRIVE_ID: string;
   TMDB_API_KEY: string;
+  OMDB_API_KEY?: string;
   GDRIVE_MEDIA_FOLDER_ID?: string;
   ADMIN_PASSWORD?: string;
   SERVER_ID?: string;
@@ -94,6 +95,50 @@ function getImageTag(fileId: string | null | undefined): string | undefined {
   return "img_" + Math.abs(hash).toString(36);
 }
 
+async function getRottenTomatoesRating(
+  imdbId: string,
+  apiKey: string
+): Promise<{ rating: number | null; ok: boolean }> {
+  if (!apiKey || !/^tt\d{7,10}$/i.test(imdbId)) {
+    return { rating: null, ok: false };
+  }
+
+  const url = new URL("https://www.omdbapi.com/");
+  url.searchParams.set("i", imdbId);
+  url.searchParams.set("apikey", apiKey);
+  url.searchParams.set("tomatoes", "true");
+
+  try {
+    const response = await fetch(url.toString());
+
+    if (!response.ok) {
+      console.error("[OMDb] HTTP error:", response.status);
+      return { rating: null, ok: false };
+    }
+
+    const data: any = await response.json();
+
+    if (data.Response !== "True") {
+      console.error("[OMDb] Consulta não concluída:", data.Error || "Erro desconhecido");
+      return { rating: null, ok: false };
+    }
+
+    const rt = (data.Ratings || []).find(
+      (r: any) => String(r.Source).toLowerCase() === "rotten tomatoes"
+    )?.Value;
+
+    const match = String(rt || "").match(/^(\d+(?:\.\d+)?)%$/);
+    const score = match ? Number(match[1]) : null;
+
+    return {
+      rating: score !== null && score >= 0 && score <= 100 ? score : null,
+      ok: true,
+    };
+  } catch (error) {
+    console.error("[OMDb] Erro na consulta:", error);
+    return { rating: null, ok: false };
+  }
+}
 
 // ServerId: instalações antigas mantêm o ID legado (os apps guardam o servidor por ele);
 // instalações novas recebem um ID aleatório, gravado na tabela Config (ver ensureSchema).
@@ -258,6 +303,8 @@ async function ensureSchema(db: D1Database, env?: any) {
       // v1 criava Backups com outras colunas; o módulo de backup usa Name/DateCreated.
       "ALTER TABLE Backups ADD COLUMN Name TEXT",
       "ALTER TABLE Backups ADD COLUMN DateCreated TEXT",
+      "ALTER TABLE Items ADD COLUMN CriticRating REAL",
+      "ALTER TABLE Items ADD COLUMN CriticRatingCheckedAt INTEGER",
     ];
     for (const sql of alters) {
       try { await db.prepare(sql).run(); } catch (e) {}
@@ -3398,6 +3445,45 @@ const getItemById = async (c: any, itemId: string) => {
     }
   }
 
+    // Rotten Tomatoes - avaliação da crítica via OMDb
+  let criticRating: number | undefined =
+    row.CriticRating != null ? Number(row.CriticRating) : undefined;
+
+  const lastRatingCheck = Number(row.CriticRatingCheckedAt || 0);
+  const ratingRefreshInterval = 30 * 24 * 60 * 60 * 1000;
+
+  const shouldFetchRating =
+    !lastRatingCheck ||
+    Date.now() - lastRatingCheck > ratingRefreshInterval;
+
+  if (
+    (row.Type === "Movie" || row.Type === "Series") &&
+    c.env.OMDB_API_KEY &&
+    tmdbDet?.imdbId &&
+    shouldFetchRating
+  ) {
+    const result = await getRottenTomatoesRating(
+      tmdbDet.imdbId,
+      c.env.OMDB_API_KEY
+    );
+
+    if (result.ok) {
+      criticRating = result.rating ?? undefined;
+
+      const checkedAt = Date.now();
+
+      c.executionCtx?.waitUntil(
+        c.env.DB.prepare(`
+          UPDATE Items
+          SET CriticRating = ?, CriticRatingCheckedAt = ?
+          WHERE Id = ?
+        `)
+          .bind(result.rating, checkedAt, row.Id)
+          .run()
+      );
+    }
+  }
+
   const cleanName = (isSeries || row.Type === "Movie") && tmdbDet?.title ? tmdbDet.title : row.Name;
   const yearMatch = row.Name.match(/\((\d{4})\)/);
   let productionYear = yearMatch ? parseInt(yearMatch[1]) : 2024;
@@ -3455,6 +3541,7 @@ const getItemById = async (c: any, itemId: string) => {
     ProductionYear: productionYear,
     PremiereDate: premiereDate,
     CommunityRating: communityRating,
+    CriticRating: criticRating,
     SeriesName: seriesName,
     SeriesId: seriesId,
     SeasonName: seasonName || (row.Type === "Episode" ? `Temporada ${row.ParentIndexNumber || 1}` : undefined),
@@ -3480,7 +3567,10 @@ const getItemById = async (c: any, itemId: string) => {
     Genres: genres,
     GenreItems: genreItems,
     Tags: genres,
-    ProviderIds: { Tmdb: row.TmdbId || (tmdbDet?.id ? String(tmdbDet.id) : undefined) },
+    ProviderIds: {
+    Tmdb: row.TmdbId || (tmdbDet?.id ? String(tmdbDet.id) : undefined),
+    Imdb: tmdbDet?.imdbId || undefined,
+  },
     Artists: isAudio ? ["Vários Artistas"] : undefined,
     ArtistItems: isAudio ? [{ Name: "Vários Artistas", Id: toValidUuid("artist_varios"), Type: "MusicArtist" }] : undefined,
     Album: isAudio ? "Músicas" : undefined,
@@ -4308,6 +4398,9 @@ const itemsHandler = async (c: any) => {
       PremiereDate: premiereDate,
       ProductionYear: productionYear,
       CommunityRating: communityRating,
+      CriticRating: row.CriticRating != null
+        ? Number(row.CriticRating)
+        : undefined,
       Genres: genres,
       Overview: overview,
       IndexNumber: row.IndexNumber || 1,
