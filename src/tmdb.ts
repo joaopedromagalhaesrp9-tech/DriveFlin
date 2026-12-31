@@ -174,6 +174,7 @@ export interface TmdbFullDetails {
   releaseDate: string;
   posterPath: string | null;
   backdropPath: string | null;
+  imdbId: string | null;
 }
 
 export async function getTmdbDetails(
@@ -184,7 +185,7 @@ export async function getTmdbDetails(
   const key = getEffectiveKey(apiKey);
   if (!key) return null;
   const endpoint = type === "Movie" ? "movie" : "tv";
-  const url = `https://api.themoviedb.org/3/${endpoint}/${tmdbId}?api_key=${key}&language=pt-BR&append_to_response=credits`;
+  const url = `https://api.themoviedb.org/3/${endpoint}/${tmdbId}?api_key=${key}&language=pt-BR&append_to_response=credits,external_ids`;
 
   try {
     const res = await fetch(url, { headers: TMDB_HEADERS });
@@ -227,6 +228,7 @@ export async function getTmdbDetails(
       releaseDate: data.release_date || data.first_air_date || "",
       posterPath: data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : null,
       backdropPath: data.backdrop_path ? `https://image.tmdb.org/t/p/w1280${data.backdrop_path}` : null,
+      imdbId: data.external_ids?.imdb_id || null,
     };
   } catch (e) {
     console.error("Failed to fetch TMDB details for id", tmdbId, e);
