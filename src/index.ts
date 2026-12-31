@@ -2505,7 +2505,9 @@ function getQueryArray(c: any, param: string): string[] {
 const parseMediaInfo = (row: any) => {
   const isVideo = row.Type === "Movie" || row.Type === "Episode";
   const isAudio = row.Type === "Audio";
-  let RunTimeTicks = isAudio ? 1800000000 : 30000000000;
+  let RunTimeTicks = Number(row.DurationTicks) > 0
+  ? Number(row.DurationTicks)
+  : (isAudio ? 1800000000 : 30000000000);
   let Width = isAudio ? 0 : 1920;
   let Height = isAudio ? 0 : 1080;
   let MediaStreams: any[] = [];
