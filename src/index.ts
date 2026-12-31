@@ -3313,18 +3313,53 @@ const getItemById = async (c: any, itemId: string) => {
     }
     if (tmdbId) {
       tmdbDet = await getTmdbDetails(c.env.TMDB_API_KEY, tmdbId, row.Type);
-      if (tmdbDet && (!row.Overview || !row.TmdbId || !row.PrimaryImageFileId)) {
-        c.executionCtx?.waitUntil(
-          c.env.DB.prepare(`
-            UPDATE Items SET 
-              Overview = COALESCE(NULLIF(Overview, "),?), 
-              TmdbId = ?, 
-              PrimaryImageFileId = COALESCE(PrimaryImageFileId, ?), 
-              BackdropImageFileId = COALESCE(BackdropImageFileId, ?) 
-            WHERE Id = ?
-          `).bind(tmdbDet.overview, tmdbDet.id, tmdbDet.posterPath, tmdbDet.backdropPath, row.Id).run()
-        );
+    if (tmdbDet) {
+    let existingMediaInfo: any = {};
+
+    try {
+      if (row.MediaInfo) {
+        existingMediaInfo = JSON.parse(row.MediaInfo);
       }
+    } catch (e) {
+      existingMediaInfo = {};
+    }
+
+    existingMediaInfo.tmdb = {
+      id: tmdbDet.id,
+      title: tmdbDet.title,
+      overview: tmdbDet.overview,
+      tagline: tmdbDet.tagline,
+      genres: tmdbDet.genres,
+      people: tmdbDet.people,
+      studios: tmdbDet.studios,
+      voteAverage: tmdbDet.voteAverage,
+      releaseDate: tmdbDet.releaseDate,
+      posterPath: tmdbDet.posterPath,
+      backdropPath: tmdbDet.backdropPath
+    };
+
+    c.executionCtx?.waitUntil(
+      c.env.DB.prepare(`
+        UPDATE Items SET
+          Overview = CASE
+            WHEN Overview IS NULL OR Overview = '' THEN ?
+            ELSE Overview
+          END,
+          TmdbId = ?,
+          PrimaryImageFileId = COALESCE(PrimaryImageFileId, ?),
+          BackdropImageFileId = COALESCE(BackdropImageFileId, ?),
+          MediaInfo = ?
+        WHERE Id = ?
+      `).bind(
+        tmdbDet.overview,
+        tmdbDet.id,
+        tmdbDet.posterPath,
+        tmdbDet.backdropPath,
+        JSON.stringify(existingMediaInfo),
+        row.Id
+      ).run()
+    );
+  }
     }
   }
 
