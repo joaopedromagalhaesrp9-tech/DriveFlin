@@ -249,6 +249,7 @@ async function ensureSchema(db: D1Database, env?: any) {
     const alters = [
       "ALTER TABLE Items ADD COLUMN Uuid TEXT",
       "CREATE INDEX IF NOT EXISTS idx_items_uuid ON Items(Uuid)",
+      "ALTER TABLE Items ADD COLUMN DurationTicks INTEGER",
       "ALTER TABLE Libraries ADD COLUMN Uuid TEXT",
       "ALTER TABLE Libraries ADD COLUMN BackdropImageFileId TEXT",
       "CREATE INDEX IF NOT EXISTS idx_libraries_uuid ON Libraries(Uuid)",
