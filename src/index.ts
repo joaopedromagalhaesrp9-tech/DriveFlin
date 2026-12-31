@@ -4401,7 +4401,6 @@ const itemsHandler = async (c: any) => {
     const premiereDate = tmdb.releaseDate ? `${tmdb.releaseDate}T00:00:00.0000000Z` : `${productionYear}-01-01T00:00:00.0000000Z`;
     const communityRating =
       row.ImdbRating != null ? Number(row.ImdbRating) : undefined;
-    const communityRating = tmdb.rating || (isVideo || isSeries ? 7.0 : undefined);
     const genres = tmdb.genres || [];
     const itemUuid = row.Uuid || toValidUuid(row.Id);
     const parentUuid = row.ParentId ? toValidUuid(row.ParentId) : (row.LibraryId ? toValidUuid(row.LibraryId) : undefined);
