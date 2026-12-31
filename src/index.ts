@@ -3303,72 +3303,97 @@ const getItemById = async (c: any, itemId: string) => {
 
   // TMDB enrichment for Movies and Series
   let tmdbDet: any = null;
+
   if (isSeries || row.Type === "Movie") {
-    let tmdbId = row.TmdbId;
-    if (!tmdbId) {
-      const searchRes = await searchTmdb(c.env.TMDB_API_KEY, row.Name, row.Type);
-      if (searchRes) {
-        tmdbId = searchRes.id;
+    const storedId = Number(row.TmdbId);
+
+    let tmdbId: number | null =
+      Number.isSafeInteger(storedId) && storedId > 0
+      ? storedId
+      : null;
+
+  // Se o ID salvo for inválido, pesquisa novamente pelo nome.
+    if (tmdbId === null) {
+      const searchRes = await searchTmdb(
+        c.env.TMDB_API_KEY,
+        row.Name,
+        row.Type
+      );
+
+      const foundId = Number(searchRes?.id);
+
+      if (Number.isSafeInteger(foundId) && foundId > 0) {
+        tmdbId = foundId;
       }
     }
-    if (tmdbId) {
-      tmdbDet = await getTmdbDetails(c.env.TMDB_API_KEY, tmdbId, row.Type);
-      console.log(
-    `[TMDB] Detalhes ${row.Type} ID ${tmdbId}:`,
-    tmdbDet ? "OK" : "NULL"
-  );
+
+  // Só consulta o TMDB com um ID positivo.
+    if (tmdbId !== null) {
+      tmdbDet = await getTmdbDetails(
+        c.env.TMDB_API_KEY,
+        tmdbId,
+        row.Type
+      );
+    }
+
     if (tmdbDet) {
-    let existingMediaInfo: any = {};
-      console.log(
-    `[TMDB] Sinopse: ${tmdbDet.overview?.length || 0} caracteres | ` +
-    `Gêneros: ${tmdbDet.genres?.length || 0} | ` +
-    `Pessoas: ${tmdbDet.people?.length || 0}`
-  );
+      let mediaInfo: any = {};
 
-    try {
-      if (row.MediaInfo) {
-        existingMediaInfo = JSON.parse(row.MediaInfo);
+      try {
+        mediaInfo = row.MediaInfo ? JSON.parse(row.MediaInfo) : {};
+        if (!mediaInfo || typeof mediaInfo !== "object" || Array.isArray(mediaInfo)) {
+          mediaInfo = {};
+        }
+      } catch {
+        mediaInfo = {};
       }
-    } catch (e) {
-      existingMediaInfo = {};
-    }
 
-    existingMediaInfo.tmdb = {
-      id: tmdbDet.id,
-      title: tmdbDet.title,
-      overview: tmdbDet.overview,
-      tagline: tmdbDet.tagline,
-      genres: tmdbDet.genres,
-      people: tmdbDet.people,
-      studios: tmdbDet.studios,
-      voteAverage: tmdbDet.voteAverage,
-      releaseDate: tmdbDet.releaseDate,
-      posterPath: tmdbDet.posterPath,
-      backdropPath: tmdbDet.backdropPath
-    };
+      mediaInfo.tmdb = {
+        id: tmdbDet.id,
+        title: tmdbDet.title,
+        overview: tmdbDet.overview,
+        tagline: tmdbDet.tagline,
+        genres: tmdbDet.genres,
+        people: tmdbDet.people,
+        studios: tmdbDet.studios,
+        voteAverage: tmdbDet.voteAverage,
+        releaseDate: tmdbDet.releaseDate,
+        posterPath: tmdbDet.posterPath,
+        backdropPath: tmdbDet.backdropPath,
+      };
 
-    c.executionCtx?.waitUntil(
-      c.env.DB.prepare(`
-        UPDATE Items SET
-          Overview = CASE
-            WHEN Overview IS NULL OR Overview = '' THEN ?
-            ELSE Overview
-          END,
-          TmdbId = ?,
-          PrimaryImageFileId = COALESCE(PrimaryImageFileId, ?),
-          BackdropImageFileId = COALESCE(BackdropImageFileId, ?),
-          MediaInfo = ?
-        WHERE Id = ?
-      `).bind(
-        tmdbDet.overview,
-        tmdbDet.id,
-        tmdbDet.posterPath,
-        tmdbDet.backdropPath,
-        JSON.stringify(existingMediaInfo),
-        row.Id
-      ).run()
-    );
-  }
+      const storedMediaInfo = (() => {
+        try {
+          return row.MediaInfo ? JSON.parse(row.MediaInfo) : {};
+        } catch {
+          return {};
+        }
+      })();
+
+      if (
+        String(row.TmdbId) !== String(tmdbDet.id) ||
+        !row.Overview ||
+        !row.PrimaryImageFileId ||
+        !storedMediaInfo?.tmdb
+      ) {
+        await c.env.DB.prepare(`
+          UPDATE Items SET
+            Overview = CASE WHEN ? <> '' THEN ? ELSE Overview END,
+            TmdbId = ?,
+            PrimaryImageFileId = COALESCE(?, PrimaryImageFileId),
+            BackdropImageFileId = COALESCE(?, BackdropImageFileId),
+            MediaInfo = ?
+          WHERE Id = ?
+        `).bind(
+          tmdbDet.overview || "",
+          tmdbDet.overview || "",
+          tmdbDet.id,
+          tmdbDet.posterPath,
+          tmdbDet.backdropPath,
+          JSON.stringify(mediaInfo),
+          row.Id
+        ).run();
+      }
     }
   }
 
