@@ -117,14 +117,14 @@ async function getRottenTomatoesRating(
 
     if (!response.ok) {
       console.error("[OMDb] HTTP error:", response.status);
-      return { rating: null, ok: false };
+      return { rating: null, imdbRating: null, ok: false };
     }
 
     const data: any = await response.json();
 
     if (data.Response !== "True") {
       console.error("[OMDb] Consulta não concluída:", data.Error || "Erro desconhecido");
-      return { rating: null, ok: false };
+      return { rating: null, imdbRating: null, ok: false };
     }
 
     const rt = (data.Ratings || []).find(
@@ -151,7 +151,7 @@ async function getRottenTomatoesRating(
     };
   } catch (error) {
     console.error("[OMDb] Erro na consulta:", error);
-    return { rating: null, ok: false };
+    return { rating: null, imdbRating: null, ok: false };
   }
 }
 
