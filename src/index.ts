@@ -4388,7 +4388,6 @@ const itemsHandler = async (c: any) => {
         } else if (excludeItemTypes.length > 0) {
           driveItems = driveItems.filter((r: any) => !excludeItemTypes.includes(r.Type) && !(r.Type === "Video" && excludeItemTypes.includes("Movie")));
         }
-        }
         totalRecordCount = driveItems.length;
         const sliced = driveItems.slice(startIndex, startIndex + limit);
         return c.json({ Items: sliced, TotalRecordCount: totalRecordCount, StartIndex: startIndex });
