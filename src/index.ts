@@ -4392,9 +4392,10 @@ const itemsHandler = async (c: any) => {
         totalRecordCount = driveItems.length;
         const sliced = driveItems.slice(startIndex, startIndex + limit);
         return c.json({ Items: sliced, TotalRecordCount: totalRecordCount, StartIndex: startIndex });
-      } catch(error) {
-      return c.json({ Items: [], TotalRecordCount: 0, StartIndex: 0 });
-    }
+      }
+      } catch (error) {
+        return c.json({ Items: [], TotalRecordCount: 0, StartIndex: 0 });
+      }
   }
   // -----------------------------
 
