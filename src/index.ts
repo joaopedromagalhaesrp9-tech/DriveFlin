@@ -704,7 +704,7 @@ app.get("/setup", async (c) => {
     "thead{display:none}table,tbody,tr,td{display:block}tr{padding:8px 0;border-bottom:1px solid #232a40}tr:last-child{border-bottom:0}",
     "td{border:0;padding:6px 14px}td[data-label]::before{content:attr(data-label);display:block;font-size:.75rem;color:#9fb0d0;font-family:system-ui,sans-serif}}",
   ].join("");
-  let html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DriveFlin Setup</title><link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><style>${css}</style></head><body><main>
+  let html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JPFlix</title><link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><style>${css}</style></head><body><main>
     <h1>DriveFlin Library Setup</h1>
     <div class="table-wrap"><table>
       <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Google Drive Folder ID</th><th scope="col">Action</th></tr></thead><tbody>`;
