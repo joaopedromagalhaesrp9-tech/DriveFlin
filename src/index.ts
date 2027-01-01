@@ -3815,7 +3815,7 @@ const imageHandler = async (c: any) => {
 
   // 1. Branding Logo
   if (itemId === "branding_logo") {
-    if (c.env.BRANDING_LOGO_FILE_ID) return serveImageOrProxy(c, c.env.BRANDING_LOGO_FILE_ID, "DriveFlin");
+    if (c.env.BRANDING_LOGO_FILE_ID) return serveImageOrProxy(c, c.env.BRANDING_LOGO_FILE_ID, "JPFlix");
     return c.redirect("/assets/img/logo.png", 302);
   }
 
