@@ -3675,7 +3675,7 @@ app.get("/Items/:itemId/MetadataEditor", async (c) => {
       UrlFormatString: "https://www.themoviedb.org/{0}",
       IsSupportedAsIdentifier: true,
     },
-  ],,
+  ],
     ContentTypeOptions: [],
   });
 });
