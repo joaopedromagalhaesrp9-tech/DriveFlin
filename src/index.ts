@@ -3635,6 +3635,9 @@ app.get("/Items/:itemId/MetadataEditor", async (c) => {
   }
 
   return c.json({
+    ProviderIds: {
+      Tmdb: item.TmdbId || "",
+    },
     ParentalRatingOptions: [
       { Name: "Livre", Value: 0 },
       { Name: "10", Value: 10 },
@@ -3665,7 +3668,14 @@ app.get("/Items/:itemId/MetadataEditor", async (c) => {
         ThreeLetterISOLanguageName: "eng",
       },
     ],
-    ExternalIdInfos: [],
+    ExternalIdInfos: [
+    {
+      Name: "TheMovieDb",
+      Key: "Tmdb",
+      UrlFormatString: "https://www.themoviedb.org/{0}",
+      IsSupportedAsIdentifier: true,
+    },
+  ],,
     ContentTypeOptions: [],
   });
 });
@@ -3689,6 +3699,50 @@ app.post("/Items/:itemId", async (c) => {
       String(body.Overview ?? ""),
       item.Id
     ).run();
+  }
+    // Atualiza o identificador manual do TMDB
+  const tmdbId = body.ProviderIds?.Tmdb;
+
+  if (tmdbId !== undefined) {
+    const rawId = String(tmdbId).trim();
+
+    if (rawId === "") {
+      await c.env.DB.prepare(
+        "UPDATE Items SET TmdbId = NULL WHERE Id = ?"
+      ).bind(item.Id).run();
+
+    } else {
+      const manualId = Number(rawId);
+
+      if (
+        !Number.isSafeInteger(manualId) ||
+        manualId <= 0 ||
+        !["Movie", "Series"].includes(item.Type)
+      ) {
+        return c.json({
+          Error: "ID do TMDB inválido."
+        }, 400);
+      }
+
+      const details = await getTmdbDetails(
+        c.env.TMDB_API_KEY,
+        manualId,
+        item.Type
+      );
+
+      if (!details || Number(details.id) !== manualId) {
+        return c.json({
+          Error: "ID não encontrado no TMDB."
+        }, 400);
+      }
+
+      await c.env.DB.prepare(
+        "UPDATE Items SET TmdbId = ?, MediaInfo = NULL WHERE Id = ?"
+      ).bind(
+        String(manualId),
+        item.Id
+      ).run();
+    }
   }
 
   return c.body(null, 204);
