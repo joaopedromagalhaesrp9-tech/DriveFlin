@@ -4235,8 +4235,8 @@ const itemsHandler = async (c: any) => {
         realParentId = parentItem.Id;
       }
     }
-    let sql = "SELECT * FROM Items WHERE (ParentId = ? OR LibraryId = ? OR ParentId = ? OR LibraryId = ?)";
-    const bindParams: any[] = [realParentId, realParentId, parentId, parentId];
+    let sql = "SELECT * FROM Items WHERE (LibraryId = ? OR ParentId = ? OR LibraryId = ? OR ParentId = ?)";
+  const bindParams: any[] = [realParentId, realParentId, parentId, parentId];
     if (includeItemTypes.length > 0) {
       const placeholders = includeItemTypes.map(() => "?").join(",");
       sql += ` AND Type IN (${placeholders})`;
