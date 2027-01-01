@@ -321,6 +321,7 @@ async function ensureSchema(db: D1Database, env?: any) {
       "ALTER TABLE Items ADD COLUMN CriticRating REAL",
       "ALTER TABLE Items ADD COLUMN CriticRatingCheckedAt INTEGER",
       "ALTER TABLE Items ADD COLUMN ImdbRating REAL",
+      "ALTER TABLE Items ADD COLUMN CustomName TEXT",
     ];
     for (const sql of alters) {
       try { await db.prepare(sql).run(); } catch (e) {}
@@ -3506,13 +3507,22 @@ const getItemById = async (c: any, itemId: string) => {
     }
   }
 
-  const cleanName = (isSeries || row.Type === "Movie") && tmdbDet?.title ? tmdbDet.title : row.Name;
-  const yearMatch = row.Name.match(/\((\d{4})\)/);
-  let productionYear = yearMatch ? parseInt(yearMatch[1]) : 2024;
-  if (tmdbDet?.releaseDate) {
-    const y = parseInt(tmdbDet.releaseDate.split("-")[0]);
-    if (!isNaN(y)) productionYear = y;
-  }
+    const automaticName =
+    row.Type === "Episode"
+      ? cleanEpisodeTitle(row.Name, row.IndexNumber)
+      : cleanMediaTitle(row.Name).query || row.Name;
+
+  const cleanName =
+    String(row.CustomName || "").trim() ||
+    ((isSeries || row.Type === "Movie") ? tmdbDet?.title : null) ||
+    automaticName ||
+    row.Name;
+    const yearMatch = row.Name.match(/\((\d{4})\)/);
+    let productionYear = yearMatch ? parseInt(yearMatch[1]) : 2024;
+    if (tmdbDet?.releaseDate) {
+      const y = parseInt(tmdbDet.releaseDate.split("-")[0]);
+      if (!isNaN(y)) productionYear = y;
+    }
   const premiereDate = tmdbDet?.releaseDate ? `${tmdbDet.releaseDate}T00:00:00.0000000Z` : `${productionYear}-01-01T00:00:00.0000000Z`;
   const overview = row.Overview || tmdbDet?.overview || "Sinopse do item gerada pelo servidor.";
   const communityRating = imdbRating;
@@ -3701,24 +3711,23 @@ app.post("/Items/:itemId", async (c) => {
     ).run();
   }
 
-  // Atualiza o título personalizado
-  if (body.Name !== undefined) {
-    const newName = String(body.Name ?? "").trim();
+  // Atualiza o título personalizado sem alterar o nome original do arquivo
+  const customName =
+    body.CustomName !== undefined
+      ? body.CustomName
+      : body.Name;
 
-    if (!newName) {
-      return c.json({
-        Error: "O título não pode ficar vazio."
-      }, 400);
-    }
+  if (customName !== undefined) {
+    const newCustomName = String(customName ?? "").trim();
 
     await c.env.DB.prepare(
-      "UPDATE Items SET Name = ? WHERE Id = ?"
+      "UPDATE Items SET CustomName = ? WHERE Id = ?"
     ).bind(
-      newName,
+      newCustomName || null,
       item.Id
     ).run();
   }
-
+  
   // Atualiza o identificador manual do TMDB
   const tmdbId = body.ProviderIds?.Tmdb;
 
@@ -4500,12 +4509,16 @@ const itemsHandler = async (c: any) => {
     const tmdb = parsed.tmdb || {};
     const container = detectContainer(row);
     
-    let cleanName = row.Name;
-    if (isSeries || row.Type === "Movie") {
-      cleanName = tmdb.title || cleanMediaTitle(row.Name).query;
-    } else if (row.Type === "Episode") {
-      cleanName = tmdb.title || cleanEpisodeTitle(row.Name, row.IndexNumber);
-    }
+    const automaticName =
+      row.Type === "Episode"
+      ? cleanEpisodeTitle(row.Name, row.IndexNumber)
+      : cleanMediaTitle(row.Name).query || row.Name;
+
+    const cleanName =
+      String(row.CustomName || "").trim() ||
+      ((isSeries || row.Type === "Movie") ? tmdb.title : null) ||
+      automaticName ||
+      row.Name;
     
     const yearMatch = row.Name.match(/\((\d{4})\)/);
     const productionYear = tmdb.year || (yearMatch ? parseInt(yearMatch[1]) : 2024);
@@ -5067,7 +5080,6 @@ const handleRemoteSearchApply = async (c: any) => {
     );
   }
 
-  const newName = fullDetails?.title || searchResult.Name || item.Name;
   const newOverview = fullDetails?.overview || searchResult.Overview || item.Overview;
   const newPoster = fullDetails?.posterPath || searchResult.ImageUrl;
   const newBackdrop = fullDetails?.backdropPath;
@@ -5101,16 +5113,14 @@ const handleRemoteSearchApply = async (c: any) => {
   const backdropImage = newBackdrop || item.BackdropImageFileId;
 
   await c.env.DB.prepare(`
-    UPDATE Items SET 
-      Name = ?, 
-      Overview = ?, 
-      TmdbId = ?, 
-      PrimaryImageFileId = ?,
-      BackdropImageFileId = ?,
-      MediaInfo = ?
+  UPDATE Items SET
+    Overview = ?,
+    TmdbId = ?,
+    PrimaryImageFileId = ?,
+    BackdropImageFileId = ?,
+    MediaInfo = ?
     WHERE Id = ?
   `).bind(
-    newName,
     newOverview,
     tmdbId ? String(tmdbId) : item.TmdbId,
     primaryImage,
