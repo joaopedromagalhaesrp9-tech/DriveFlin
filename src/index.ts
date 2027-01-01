@@ -4364,13 +4364,6 @@ const itemsHandler = async (c: any) => {
         } else if (excludeItemTypes.length > 0) {
           driveItems = driveItems.filter((r: any) => !excludeItemTypes.includes(r.Type) && !(r.Type === "Video" && excludeItemTypes.includes("Movie")));
         }
-
-        if (nameStartsWith) {
-  driveItems = driveItems.filter((item: any) =>
-    String(item.Name || "")
-      .toLowerCase()
-      .startsWith(nameStartsWith.toLowerCase())
-  );
         }
         totalRecordCount = driveItems.length;
         const sliced = driveItems.slice(startIndex, startIndex + limit);
