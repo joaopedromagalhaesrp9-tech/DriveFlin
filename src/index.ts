@@ -3135,7 +3135,10 @@ app.get("/Search/Hints", async (c) => {
     const aExact = aName === lowerSearch ? 0 : (aName.startsWith(lowerSearch) ? 1 : (aName.includes(lowerSearch) ? 2 : 3));
     const bExact = bName === lowerSearch ? 0 : (bName.startsWith(lowerSearch) ? 1 : (bName.includes(lowerSearch) ? 2 : 3));
     if (aExact !== bExact) return aExact - bExact;
-    return aName.localeCompare(bName);
+    const sortKey = (name: string) =>
+    name.replace(/^(the|an|a|os|as|o)\s+/i, "").toLowerCase();
+
+    return sortKey(aName).localeCompare(sortKey(bName));
   }).slice(0, limit);
 
   const hints = ranked.map((row: any) => {
@@ -4215,7 +4218,10 @@ const itemsHandler = async (c: any) => {
       const aExact = aName === lowerSearch ? 0 : (aName.startsWith(lowerSearch) ? 1 : (aName.includes(lowerSearch) ? 2 : 3));
       const bExact = bName === lowerSearch ? 0 : (bName.startsWith(lowerSearch) ? 1 : (bName.includes(lowerSearch) ? 2 : 3));
       if (aExact !== bExact) return aExact - bExact;
-      return aName.localeCompare(bName);
+      const sortKey = (name: string) =>
+      name.replace(/^(the|an|a|os|as|o)\s+/i, "").toLowerCase();
+
+      return sortKey(aName).localeCompare(sortKey(bName));
     });
   } else if (parentId && parentId.startsWith("album_")) {
     const realParent = parentId.replace("album_", "");
@@ -4260,7 +4266,7 @@ const itemsHandler = async (c: any) => {
     }
 
     if (nameStartsWith) {
-      sql += " AND Name LIKE ? COLLATE NOCASE";
+      sql += ` AND (${sortNameSql}) LIKE ? COLLATE NOCASE`;
       bindParams.push(`${nameStartsWith}%`);
     }
     
@@ -4268,7 +4274,7 @@ const itemsHandler = async (c: any) => {
     const countRes: any = await c.env.DB.prepare(countSql).bind(...bindParams).first();
     totalRecordCount = countRes ? countRes.c : 0;
 
-    sql += " ORDER BY Name ASC LIMIT ? OFFSET ?";
+    sql += ` ORDER BY (${sortNameSql}) COLLATE NOCASE ASC, Name COLLATE NOCASE ASC LIMIT ? OFFSET ?`;
     bindParams.push(limit, startIndex);
 
     const { results: res } = await c.env.DB.prepare(sql).bind(...bindParams).all();
