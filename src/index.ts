@@ -4444,7 +4444,7 @@ const itemsHandler = async (c: any) => {
         ? Number(row.CriticRating)
         : undefined,
       Genres: genres,
-      Overview: overview,
+      Overview: row.Overview || tmdb.overview || "Sinopse do item gerada pelo servidor.",
       IndexNumber: row.IndexNumber || 1,
       ParentIndexNumber: row.ParentIndexNumber || 1,
       IsFolder: row.Type === "Series" || row.Type === "Season",
