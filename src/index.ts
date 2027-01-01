@@ -4134,6 +4134,15 @@ const itemsHandler = async (c: any) => {
   const nameStartsWith =
   (c.req.query("NameStartsWith") || c.req.query("nameStartsWith") || "").trim();
   const limit = parseInt(c.req.query("limit") || c.req.query("Limit") || "100");
+  const sortNameSql = `CASE
+    WHEN LOWER(Name) LIKE 'the %' THEN SUBSTR(Name, 5)
+    WHEN LOWER(Name) LIKE 'an %' THEN SUBSTR(Name, 4)
+    WHEN LOWER(Name) LIKE 'a %' THEN SUBSTR(Name, 3)
+    WHEN LOWER(Name) LIKE 'os %' THEN SUBSTR(Name, 4)
+    WHEN LOWER(Name) LIKE 'as %' THEN SUBSTR(Name, 4)
+    WHEN LOWER(Name) LIKE 'o %' THEN SUBSTR(Name, 3)
+    ELSE Name
+  END`;
   const startIndex = parseInt(c.req.query("startIndex") || c.req.query("StartIndex") || "0");
 
   if (parentId) {
@@ -4185,7 +4194,7 @@ const itemsHandler = async (c: any) => {
     }
 
     if (nameStartsWith) {
-      sql += " AND Name LIKE ? COLLATE NOCASE";
+      sql += ` AND (${sortNameSql}) LIKE ? COLLATE NOCASE`;
       bindParams.push(`${nameStartsWith}%`);
     }
 
@@ -4193,7 +4202,7 @@ const itemsHandler = async (c: any) => {
     const countRes: any = await c.env.DB.prepare(countSql).bind(...bindParams).first();
     totalRecordCount = countRes ? countRes.c : 0;
 
-    sql += " ORDER BY Name ASC LIMIT ? OFFSET ?";
+    sql += ` ORDER BY (${sortNameSql}) COLLATE NOCASE ASC, Name COLLATE NOCASE ASC LIMIT ? OFFSET ?`;
     bindParams.push(limit, startIndex);
 
     const { results: res } = await c.env.DB.prepare(sql).bind(...bindParams).all();
@@ -4432,6 +4441,10 @@ const itemsHandler = async (c: any) => {
 
     const item = {
       Name: cleanName,
+      SortName: cleanName
+      .replace(/^(the|an|a|os|as|o)\s+/i, "")
+      .trim()
+      .toLowerCase(),
       ServerId: SERVER_ID,
       Id: itemUuid,
       ParentId: parentUuid,
