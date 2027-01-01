@@ -3700,7 +3700,26 @@ app.post("/Items/:itemId", async (c) => {
       item.Id
     ).run();
   }
-    // Atualiza o identificador manual do TMDB
+
+  // Atualiza o título personalizado
+  if (body.Name !== undefined) {
+    const newName = String(body.Name ?? "").trim();
+
+    if (!newName) {
+      return c.json({
+        Error: "O título não pode ficar vazio."
+      }, 400);
+    }
+
+    await c.env.DB.prepare(
+      "UPDATE Items SET Name = ? WHERE Id = ?"
+    ).bind(
+      newName,
+      item.Id
+    ).run();
+  }
+
+  // Atualiza o identificador manual do TMDB
   const tmdbId = body.ProviderIds?.Tmdb;
 
   if (tmdbId !== undefined) {
