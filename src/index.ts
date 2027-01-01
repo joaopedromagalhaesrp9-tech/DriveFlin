@@ -4131,6 +4131,8 @@ const itemsHandler = async (c: any) => {
   const includeItemTypes = getQueryArray(c, "includeItemTypes");
   const excludeItemTypes = getQueryArray(c, "excludeItemTypes");
   const searchTerm = (c.req.query("searchTerm") || c.req.query("SearchTerm") || "").trim();
+  const nameStartsWith =
+  (c.req.query("NameStartsWith") || c.req.query("nameStartsWith") || "").trim();
   const limit = parseInt(c.req.query("limit") || c.req.query("Limit") || "100");
   const startIndex = parseInt(c.req.query("startIndex") || c.req.query("StartIndex") || "0");
 
@@ -4180,6 +4182,11 @@ const itemsHandler = async (c: any) => {
       bindParams.push(...excludeItemTypes);
     } else {
       sql += " AND Type != 'Season'";
+    }
+
+    if (nameStartsWith) {
+      sql += " AND Name LIKE ? COLLATE NOCASE";
+      bindParams.push(`${nameStartsWith}%`);
     }
 
     const countSql = sql.replace(/^SELECT \* FROM Items/i, "SELECT COUNT(*) as c FROM Items");
@@ -4242,6 +4249,11 @@ const itemsHandler = async (c: any) => {
       // Library root: only show Movie, Series, Audio (never loose Season or Episode)
       sql += " AND Type IN ('Movie', 'Series', 'Audio')";
     }
+
+    if (nameStartsWith) {
+      sql += " AND Name LIKE ? COLLATE NOCASE";
+      bindParams.push(`${nameStartsWith}%`);
+    }
     
     const countSql = sql.replace(/^SELECT \* FROM Items/i, "SELECT COUNT(*) as c FROM Items");
     const countRes: any = await c.env.DB.prepare(countSql).bind(...bindParams).first();
@@ -4265,6 +4277,11 @@ const itemsHandler = async (c: any) => {
       bindParams.push(...excludeItemTypes);
     } else {
       sql += "Type IN ('Movie', 'Series', 'Audio')";
+    }
+
+    if (nameStartsWith) {
+      sql += " AND Name LIKE ? COLLATE NOCASE";
+      bindParams.push(`${nameStartsWith}%`);
     }
     
     const countSql = sql.replace(/^SELECT \* FROM Items/i, "SELECT COUNT(*) as c FROM Items");
@@ -4358,7 +4375,14 @@ const itemsHandler = async (c: any) => {
             UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, Key: itemUuid, ItemId: itemUuid }
           };
         });
-        
+
+        if (nameStartsWith) {
+          driveItems = driveItems.filter((r: any) =>
+            String(r.Name || "")
+              .toLowerCase()
+              .startsWith(nameStartsWith.toLowerCase())
+          );
+        }
         if (includeItemTypes.length > 0) {
           driveItems = driveItems.filter((r: any) => includeItemTypes.includes(r.Type) || (r.Type === "Video" && includeItemTypes.includes("Movie")) || (r.Type === "Folder" && includeItemTypes.includes("Folder")));
         } else if (excludeItemTypes.length > 0) {
