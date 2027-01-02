@@ -272,6 +272,8 @@ async function ensureSchema(db: D1Database, env?: any) {
         Size INTEGER,
         PrimaryImageFileId TEXT,
         BackdropImageFileId TEXT,
+        LogoImageFileId TEXT,
+        TmdbImagesCheckedAt INTEGER,
         TmdbId TEXT,
         MediaInfo TEXT,
         DateCreated DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -321,6 +323,8 @@ async function ensureSchema(db: D1Database, env?: any) {
       "ALTER TABLE Items ADD COLUMN CriticRating REAL",
       "ALTER TABLE Items ADD COLUMN CriticRatingCheckedAt INTEGER",
       "ALTER TABLE Items ADD COLUMN ImdbRating REAL",
+      "ALTER TABLE Items ADD COLUMN LogoImageFileId TEXT",
+      "ALTER TABLE Items ADD COLUMN TmdbImagesCheckedAt INTEGER",
       "ALTER TABLE Items ADD COLUMN CustomName TEXT",
     ];
     for (const sql of alters) {
@@ -3066,7 +3070,15 @@ const handleLatestItems = async (c: any) => {
       AlbumArtist: isAudio ? "Vários Artistas" : undefined,
       AlbumArtists: isAudio ? [{ Name: "Vários Artistas", Id: toValidUuid("artist_varios"), Type: "MusicArtist" }] : undefined,
       PrimaryImageTag: row.PrimaryImageFileId ? (getImageTag(row.PrimaryImageFileId) || "cached") : "cached",
-      ImageTags: { Primary: row.PrimaryImageFileId ? (getImageTag(row.PrimaryImageFileId) || "cached") : "cached" },
+      ImageTags: {
+        Primary: row.PrimaryImageFileId
+        ? (getImageTag(row.PrimaryImageFileId) || "cached")
+        : "cached",
+
+      Logo: row.LogoImageFileId
+        ? (getImageTag(row.LogoImageFileId) || "cached")
+        : undefined
+      },
       BackdropImageTags: row.BackdropImageFileId ? [getImageTag(row.BackdropImageFileId) || "cached"] : ["cached"],
       UserData: userData,
       DisplayPreferencesId: toValidUuid("displaypref_" + row.Id),
@@ -3894,6 +3906,7 @@ const imageHandler = async (c: any) => {
   const imageType = (c.req.param("imageType") || "primary").toLowerCase(); // primary, backdrop, thumb, logo
   const isPrimary = imageType.startsWith("primary") || imageType.startsWith("thumb");
   const isBackdrop = imageType.startsWith("backdrop");
+  const isLogo = imageType.startsWith("logo");
 
   // 1. Branding Logo
   if (itemId === "branding_logo") {
@@ -3947,10 +3960,11 @@ const imageHandler = async (c: any) => {
     return c.notFound();
   }
 
-  let fileId = isPrimary ? item.PrimaryImageFileId : item.BackdropImageFileId;
-  if (!fileId && !isPrimary) {
-    fileId = item.PrimaryImageFileId;
-  }
+  let fileId = isLogo
+  ? item.LogoImageFileId
+  : isPrimary
+    ? item.PrimaryImageFileId
+    : item.BackdropImageFileId;
 
   if (fileId) {
     return serveImageOrProxy(c, fileId, item.Name, isBackdrop);
@@ -4010,32 +4024,82 @@ const imageHandler = async (c: any) => {
   }
 
   // 2.3 Movies or Series without an image: search TMDB
-  const tmdbData = await searchTmdb(
-    c.env.TMDB_API_KEY,
-    item.Name as string,
-    item.Type as any,
-  );
+  const tmdbData =
+  item.TmdbId && Number(item.TmdbId) > 0
+    ? await getTmdbDetails(
+        c.env.TMDB_API_KEY,
+        Number(item.TmdbId),
+        item.Type as any
+      )
+    : await searchTmdb(
+        c.env.TMDB_API_KEY,
+        item.Name as string,
+        item.Type as any
+      );
 
   if (tmdbData) {
-    const tmdbUrl = isPrimary ? tmdbData.posterPath : tmdbData.backdropPath;
-    if (tmdbUrl) {
-      c.executionCtx?.waitUntil(
-        (async () => {
-          try {
-            if (isPrimary) {
-              await c.env.DB.prepare("UPDATE Items SET PrimaryImageFileId = ?, TmdbId = ? WHERE Id = ?")
-                .bind(tmdbUrl, tmdbData.id, itemId)
-                .run();
-            } else {
-              await c.env.DB.prepare("UPDATE Items SET BackdropImageFileId = ?, TmdbId = ? WHERE Id = ?")
-                .bind(tmdbUrl, tmdbData.id, itemId)
-                .run();
-            }
-          } catch (e) {}
-        })()
+    // LOGO
+    if (isLogo) {
+      const tmdbImages = await getTmdbImages(
+        c.env.TMDB_API_KEY,
+        tmdbData.id,
+        item.Type as any
       );
-      return serveImageOrProxy(c, tmdbUrl, item.Name, isBackdrop);
+
+      const logo = tmdbImages.find(img => img.type === "Logo");
+
+      if (logo) {
+        c.executionCtx?.waitUntil(
+          c.env.DB.prepare(
+            "UPDATE Items SET LogoImageFileId = ? WHERE Id = ?"
+          )
+            .bind(logo.url, itemId)
+            .run()
+        );
+
+        return serveImageOrProxy(c, logo.url, item.Name);
+      }
     }
+
+    // POSTER OU BACKDROP
+    else {
+      const tmdbUrl = isPrimary
+        ? tmdbData.posterPath
+        : tmdbData.backdropPath;
+
+      if (tmdbUrl) {
+        c.executionCtx?.waitUntil(
+          (async () => {
+            try {
+              if (isPrimary) {
+                await c.env.DB.prepare(
+                  "UPDATE Items SET PrimaryImageFileId = ?, TmdbId = ? WHERE Id = ?"
+                )
+                  .bind(tmdbUrl, tmdbData.id, itemId)
+                  .run();
+              } else {
+                await c.env.DB.prepare(
+                  "UPDATE Items SET BackdropImageFileId = ?, TmdbId = ? WHERE Id = ?"
+                )
+                  .bind(tmdbUrl, tmdbData.id, itemId)
+                  .run();
+              }
+            } catch (e) {}
+          })()
+        );
+
+        return serveImageOrProxy(c, tmdbUrl, item.Name, isBackdrop);
+      }
+    }
+  }
+
+  // Se não existir backdrop no TMDB, usa o pôster como último recurso.
+  if (isBackdrop && item.PrimaryImageFileId) {
+    return serveImageOrProxy(
+      c,
+      item.PrimaryImageFileId,
+      item.Name
+    );
   }
 
   const cleanLabel = cleanMediaTitle(item.Name as string).query || item.Name;
@@ -4071,17 +4135,29 @@ const handleImageList = async (c: any) => {
         Size: 100000,
       });
     }
-    if (lib.BackdropImageFileId) {
+    if (item.BackdropImageFileId) {
       images.push({
-        ImageType: "Backdrop",
-        ImageIndex: 0,
-        ImageTag: getImageTag(lib.BackdropImageFileId),
-        Path: lib.BackdropImageFileId,
-        Height: 720,
-        Width: 1280,
-        Size: 100000,
-      });
-    }
+      ImageType: "Backdrop",
+      ImageIndex: 0,
+      ImageTag: getImageTag(item.BackdropImageFileId) || "cached",
+      Path: item.BackdropImageFileId,
+      Height: 720,
+      Width: 1280,
+      Size: 100000,
+    });
+  }
+
+    if (item.LogoImageFileId) {
+      images.push({
+      ImageType: "Logo",
+      ImageIndex: 0,
+      ImageTag: getImageTag(item.LogoImageFileId) || "cached",
+      Path: item.LogoImageFileId,
+      Height: 200,
+      Width: 500,
+      Size: 100000,
+    });
+  }
     return c.json(images);
   }
   const item: any = await resolveItem(c.env.DB, itemId);
@@ -4199,9 +4275,26 @@ app.post("/Items/:itemId/RemoteImages/Download", async (c) => {
         }
       } else {
         const item = await resolveItem(c.env.DB, itemId);
+
         if (item) {
-          await c.env.DB.prepare("UPDATE Items SET PrimaryImageFileId = ? WHERE Id = ?").bind(imageUrl, item.Id).run();
-        }
+        const imageType = type.toLowerCase();
+
+        if (imageType.includes("backdrop")) {
+          await c.env.DB.prepare(
+         "UPDATE Items SET BackdropImageFileId = ? WHERE Id = ?"
+        ).bind(imageUrl, item.Id).run();
+
+        } else if (imageType.includes("logo")) {
+          await c.env.DB.prepare(
+         "UPDATE Items SET LogoImageFileId = ? WHERE Id = ?"
+        ).bind(imageUrl, item.Id).run();
+
+      } else {
+        await c.env.DB.prepare(
+        "UPDATE Items SET PrimaryImageFileId = ? WHERE Id = ?"
+    ).bind(imageUrl, item.Id).run();
+  }
+}
       }
     }
   }
@@ -4556,7 +4649,15 @@ const itemsHandler = async (c: any) => {
       Type: row.Type,
       UserData: userData,
       PrimaryImageTag: row.PrimaryImageFileId ? (getImageTag(row.PrimaryImageFileId) || "cached") : "cached",
-      ImageTags: { Primary: row.PrimaryImageFileId ? (getImageTag(row.PrimaryImageFileId) || "cached") : "cached" },
+      ImageTags: {
+        Primary: row.PrimaryImageFileId
+        ? (getImageTag(row.PrimaryImageFileId) || "cached")
+        : "cached",
+
+      Logo: row.LogoImageFileId
+        ? (getImageTag(row.LogoImageFileId) || "cached")
+        : undefined
+      },
       BackdropImageTags: row.BackdropImageFileId ? [getImageTag(row.BackdropImageFileId) || "cached"] : ["cached"],
       LocationType: "FileSystem",
       MediaType: isVideo ? "Video" : (isAudio ? "Audio" : "Unknown"),
