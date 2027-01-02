@@ -68,21 +68,6 @@ html[data-df-theme="aurora"] body {
   color: var(--df-text);
 }
 
-:is(html[data-df-theme="orbita"], html[data-df-theme="projetor"], html[data-df-theme="aurora"]) .backgroundContainer:not(.withBackdrop) {
-  background-color: var(--df-bg) !important;
-  background-image:
-    linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--df-bg) 92%),
-    var(--df-bg-img) !important;
-  background-size: cover !important;
-  background-position: center top !important;
-  background-repeat: no-repeat !important;
-}
-
-/* Com backdrop do filme/série: escurece de forma uniforme para manter leitura. */
-:is(html[data-df-theme="orbita"], html[data-df-theme="projetor"], html[data-df-theme="aurora"]) .backgroundContainer.withBackdrop {
-  background-color: color-mix(in srgb, var(--df-bg) 78%, transparent) !important;
-}
-
 /* ---------- Cabeçalho e menu lateral ---------- */
 /* Barra nova (MUI): leve véu para legibilidade, sem fundo sólido sobre os backdrops */
 :is(html[data-df-theme="orbita"], html[data-df-theme="projetor"], html[data-df-theme="aurora"]) .MuiAppBar-root {
