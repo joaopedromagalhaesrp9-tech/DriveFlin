@@ -223,7 +223,7 @@ export async function runSync(env: any) {
   // Background TMDB Metadata Enrichment
   try {
     console.log("Running background TMDB metadata enrichment...");
-    const { searchTmdb, getTmdbDetails, getTmdbImages } = await import('./tmdb');
+    const { searchTmdb, getTmdbDetails } = await import('./tmdb');
     
     const missingMetadata = await env.DB.prepare("SELECT * FROM Items WHERE TmdbId IS NULL AND (Type = 'Movie' OR Type = 'Series') LIMIT 50").all();
     
@@ -278,72 +278,9 @@ export async function runSync(env: any) {
          }
       }
     }
-  // Background TMDB Image Enrichment
-  try {
-    console.log("Checking missing TMDB images...");
-
-    const refreshBefore = Date.now() - (30 * 24 * 60 * 60 * 1000);
-
-    const missingImages = await env.DB.prepare(`
-      SELECT Id, TmdbId, Type
-      FROM Items
-      WHERE
-      TmdbId IS NOT NULL
-      AND TmdbId <> '-1'
-      AND (Type = 'Movie' OR Type = 'Series')
-      AND (
-        BackdropImageFileId IS NULL
-        OR LogoImageFileId IS NULL
-      )
-      AND (
-        TmdbImagesCheckedAt IS NULL
-        OR TmdbImagesCheckedAt < ?
-      )
-    LIMIT 50
-    `).bind(refreshBefore).all();
-
-    for (const row of missingImages.results || []) {
-      const tmdbId = Number(row.TmdbId);
-
-      if (!Number.isFinite(tmdbId) || tmdbId <= 0) {
-        continue;
-      }
-
-      const images = await getTmdbImages(
-        env.TMDB_API_KEY,
-        tmdbId,
-        row.Type
-      );
-
-      const backdrop = images
-        .filter(img => img.type === "Backdrop")
-        .sort((a, b) => b.communityRating - a.communityRating)[0];
-
-      const logo = images
-        .filter(img => img.type === "Logo")
-        .sort((a, b) => b.communityRating - a.communityRating)[0];
-
-      await env.DB.prepare(`
-        UPDATE Items SET
-        BackdropImageFileId = COALESCE(?, BackdropImageFileId),
-        LogoImageFileId = COALESCE(?, LogoImageFileId),
-        TmdbImagesCheckedAt = ?
-      WHERE Id = ?
-      `).bind(
-        backdrop?.url || null,
-        logo?.url || null,
-        Date.now(),
-        row.Id
-      ).run();
-    }
-
-    console.log(
-      `Checked ${missingImages.results?.length || 0} items for missing images.`
-    );
-
   } catch (err) {
-  console.error("Error fetching missing TMDB images:", err);
-    } catch (err) {
+    console.error("Error auto-fetching TMDB metadata:", err);
+  }
 
   return { success: true };
 }
