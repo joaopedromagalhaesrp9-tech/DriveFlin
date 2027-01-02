@@ -429,11 +429,11 @@ export async function getTmdbImages(
   apiKey: string,
   tmdbId: number,
   type: "Movie" | "Series"
-): Promise<Array<{ url: string; thumbnailUrl: string; width: number; height: number; type: "Primary" | "Backdrop"; communityRating: number; language?: string }>> {
+): Promise<Array<{ url: string; thumbnailUrl: string; width: number; height: number; type: "Primary" | "Backdrop" | "Logo"; communityRating: number; language?: string }>> {
   const key = getEffectiveKey(apiKey);
   const endpoint = type === "Series" ? "tv" : "movie";
   const url = `https://api.themoviedb.org/3/${endpoint}/${tmdbId}/images?api_key=${key}`;
-  const list: Array<{ url: string; thumbnailUrl: string; width: number; height: number; type: "Primary" | "Backdrop"; communityRating: number; language?: string }> = [];
+  const list: Array<{ url: string; thumbnailUrl: string; width: number; height: number; type: "Primary" | "Backdrop" | "Logo"; communityRating: number; language?: string }> = [];
   if (!key) return list;
 
   try {
@@ -468,6 +468,19 @@ export async function getTmdbImages(
         });
       }
     }
+    for (const l of data.logos || []) {
+    if (l.file_path) {
+      list.push({
+        url: `https://image.tmdb.org/t/p/original${l.file_path}`,
+        thumbnailUrl: `https://image.tmdb.org/t/p/w500${l.file_path}`,
+        width: l.width || 500,
+        height: l.height || 200,
+        type: "Logo",
+        communityRating: l.vote_average || 0,
+        language: l.iso_639_1 || undefined,
+      });
+    }
+  }
   } catch (e) {
     console.error("Failed to fetch TMDB images for id", tmdbId, e);
   }
