@@ -85,9 +85,11 @@ html[data-df-theme="aurora"] body {
 
 /* ---------- Proteção do player ---------- */
 
-/* O fundo personalizado não deve aparecer sobre a reprodução. */
-:is(html[data-df-theme="orbita"], html[data-df-theme="projetor"], html[data-df-theme="aurora"])
-.backgroundContainer:has(video) {
+:is(
+  html[data-df-theme="orbita"],
+  html[data-df-theme="projetor"],
+  html[data-df-theme="aurora"]
+) body:has(video.htmlvideoplayer) .backgroundContainer {
   background-image: none !important;
   background-color: transparent !important;
 }
