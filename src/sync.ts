@@ -343,7 +343,7 @@ export async function runSync(env: any) {
 
   } catch (err) {
   console.error("Error fetching missing TMDB images:", err);
-}
+    } catch (err) {
 
   return { success: true };
 }
