@@ -124,6 +124,20 @@ html[data-df-theme="aurora"] body {
   box-shadow: inset 3px 0 0 var(--df-accent);
 }
 
+/* Cabeçalho transparente durante a reprodução */
+:is(
+  html[data-df-theme="orbita"],
+  html[data-df-theme="projetor"],
+  html[data-df-theme="aurora"]
+) body:has(video.htmlvideoplayer) .skinHeader {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: none !important;
+}
+
 /* Abas (Início / Favoritos / ...) */
 :is(html[data-df-theme="orbita"], html[data-df-theme="projetor"], html[data-df-theme="aurora"]) .emby-tab-button-active,
 :is(html[data-df-theme="orbita"], html[data-df-theme="projetor"], html[data-df-theme="aurora"]) .emby-tab-button-active .emby-button-foreground {
